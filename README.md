@@ -1,2 +1,110 @@
-# acceso-salud-mx
-Acceso a la salud en México: hospitales públicos vs. privados y gasto de bolsillo por nivel de ingreso. PySpark y ML en Databricks. Public
+# acceso-salud-ml
+
+Acceso a la salud en México: quién se atiende en los hospitales de la Secretaría de Salud, cuánto gastan los hogares de su bolsillo según su ingreso y qué tanto se puede predecir la duración de una hospitalización.
+
+Pipeline en **PySpark sobre Databricks** con arquitectura medallion (bronze, silver, gold), tablas Delta y un modelo de **Spark MLlib** registrado en **MLflow**.
+
+## Preguntas
+
+1. ¿Qué proporción de los pacientes hospitalizados no tiene seguridad social y por qué se hospitalizan?
+2. ¿Cuánto gastan los hogares en salud según su nivel de ingreso y cuántos tienen gasto catastrófico?
+3. ¿Cómo cambia esto entre estados?
+4. ¿Qué tan bien se pueden predecir los días de estancia con la información disponible al ingreso?
+
+## Stack
+
+Databricks Free Edition (serverless) · PySpark · Delta Lake · Unity Catalog · Spark MLlib · MLflow · Git folders
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    A[DGIS: egresos 2024<br>y catálogos] --> B[Volume raw]
+    E[INEGI: ENIGH 2024] --> B
+    B --> C[Bronze<br>datos crudos]
+    C --> D[Silver<br>tipos, nulos y catálogos]
+    D --> F[Gold<br>tablas de análisis]
+    F --> G[Modelo MLlib<br>+ MLflow]
+```
+
+| Notebook | Capa | Qué hace |
+|---|---|---|
+| `01_exploracion` | — | Revisa estructura, nulos y valores extremos de los egresos |
+| `02_bronze` | Bronze | Carga egresos y catálogos como tablas Delta, limpia nombres de columnas y valida la codificación |
+| `03_silver` | Silver | Tipos de datos, códigos de "no especificado" a nulos, unión con catálogos y reglas de calidad |
+| `04_gold` | Gold | Egresos por estado y derechohabiencia, diagnósticos de la población sin seguridad social y tabla de variables para el modelo |
+| `05_enigh_gasto_salud` | Gold | Gasto en salud por decil de ingreso, gasto catastrófico y cruce por estado |
+| `06_modelo` | ML | Random Forest para días de estancia, comparación contra línea base y registro en MLflow |
+
+## Datos
+
+- **Egresos hospitalarios 2024** de la Secretaría de Salud (DGIS, datos abiertos): 2,649,236 hospitalizaciones, más sus catálogos y descriptores.
+- **ENIGH 2024** (INEGI), tabla `concentradohogar`: 91,414 hogares que representan 38.8 millones.
+
+Los datos no se incluyen en el repositorio.
+
+## Hallazgos
+
+### 1. Casi todos los pacientes no tienen seguridad social
+
+En los egresos de la Secretaría de Salud, 40.1% de los pacientes aparecen como "Ninguna" derechohabiencia y 27.2% como "IMSS Bienestar"; 27.1% no tiene el dato.
+
+Los estados adheridos a IMSS Bienestar registran a la población sin seguridad social como "IMSS Bienestar" y los demás como "Ninguna". Si se usa solo "Ninguna", Tabasco parece tener 10.9% de pacientes sin seguridad social y Guanajuato 94.6%. Al sumar ambos códigos, casi todos los estados quedan entre 93% y 99%. Es la misma población con distinta etiqueta.
+
+### 2. Partos y enfermedad renal dominan las hospitalizaciones
+
+Entre los 1,053,573 egresos de pacientes sin seguridad social, las causas más frecuentes son partos y cesáreas. La enfermedad renal crónica y la diálisis aparecen cuatro veces entre los 12 diagnósticos más frecuentes. También destacan cáncer de mama, neumonía, apendicitis, leucemia linfoblástica aguda y dengue.
+
+### 3. El gasto en salud pesa más en los hogares más pobres
+
+| Decil de ingreso | Gasto trimestral en salud | % del ingreso | Gasto catastrófico (Secretaría de Salud) |
+|---|---|---|---|
+| 1 (más pobre) | $650 | 3.9% | 6.4% |
+| 10 (más rico) | $4,888 | 2.1% | 3.3% |
+
+- Los hogares más ricos gastan 7.5 veces más en salud, pero como proporción de su ingreso, los más pobres gastan casi el doble.
+- **Gasto catastrófico** con dos definiciones:
+  - **Secretaría de Salud:** gasto en salud ≥ 30% de la capacidad de pago (gasto total menos alimentos). Afecta a 6.4% de los hogares del decil 1 y a 3.3% del decil 10.
+  - **ODS 3.8.2:** gasto en salud > 10% del gasto total. Tiene forma de U: 9.7% en el decil 1, alrededor de 6–7% en los deciles medios y 10.2% en el decil 10. Esta definición no descuenta lo que se gasta en comida, por eso capta a hogares ricos que gastan mucho en salud por decisión propia.
+
+### 4. Oaxaca y Guerrero concentran el gasto catastrófico
+
+Con la definición de la Secretaría de Salud, los estados con más hogares en gasto catastrófico son Oaxaca (8.5%), Guerrero (5.8%), Hidalgo (5.5%), Zacatecas y Michoacán (5.4%).
+
+### 5. Modelo de días de estancia
+
+Random Forest de Spark MLlib entrenado con 2,194,284 hospitalizaciones (80% entrenamiento, 20% prueba). Excluye corta estancia y pacientes psiquiátricos.
+
+| Modelo | MAE en prueba |
+|---|---|
+| Línea base: siempre predecir la mediana (2 días) | 2.85 días |
+| Random Forest con días | 2.89 días |
+| **Random Forest con log(1 + días)** | **2.57 días (9.8% mejor)** |
+
+- El primer modelo perdió contra la línea base: minimiza el error al cuadrado, así que predice cerca del promedio, y la distribución de días está muy sesgada (mediana 2, máximo 1,711). Entrenar con el logaritmo lo corrige.
+- Las variables clínicas explican 83% del modelo: diagnóstico (45%), servicio de ingreso (25%) y capítulo CIE-10 (13%). La derechohabiencia casi no aporta (0.2%) porque varía muy poco en esta población.
+- La mejora es moderada: la duración depende de complicaciones y gravedad, que no están en los datos.
+
+## Decisiones de calidad de datos
+
+- **Codificación:** los egresos vienen en UTF-8 y tres catálogos en ISO-8859-1. Se valida que ninguna columna de texto tenga caracteres dañados.
+- **Días de estancia:** la DGIS cuenta como 1 día una estancia que entra y sale el mismo día. Se conservan los días reportados, salvo en 269 pacientes psiquiátricos de larga estancia (ingresados entre 1959 y 1985) cuyo valor está topado en 15,000; ahí se calculan con las fechas.
+- **Códigos de "no especificado":** valores como 9, 99, 999 o 88 se convierten en nulos según los descriptores oficiales.
+- **Uniones con catálogos:** se eliminan duplicados antes de cada unión y se verifica que el número de filas no cambie.
+
+## Limitaciones
+
+- Solo incluye hospitales de la Secretaría de Salud, no del IMSS, ISSSTE ni privados.
+- El diagnóstico principal se registra al egreso, no al ingreso.
+- El gasto de la ENIGH es gasto monetario trimestral; no incluye lo que cubren seguros o programas.
+- El cruce por estado combina residencia del paciente (egresos) con residencia del hogar (ENIGH); describe patrones, no causalidad.
+
+## Cómo reproducirlo
+
+1. Descarga los egresos 2024, catálogos y descriptores de [datos abiertos de la DGIS](http://www.dgis.salud.gob.mx/contenidos/basesdedatos/da_egresos_hosp_gobmx.html) y `concentradohogar.csv` de la [ENIGH 2024](https://www.inegi.org.mx/programas/enigh/nc/2024/).
+2. En Databricks, crea el esquema `workspace.salud` y el volumen `raw`, y sube los archivos.
+3. Conecta este repositorio como Git folder y corre los notebooks en orden, de `01` a `06`.
+
+## Autor
+
+**Josué Escobosa Burgara** · [LinkedIn](https://www.linkedin.com/in/josue-escobosa-50967a283) · [GitHub](https://github.com/josueescobosab)
