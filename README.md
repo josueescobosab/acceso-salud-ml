@@ -13,7 +13,7 @@ Pipeline en **PySpark sobre Databricks** con arquitectura medallion (bronze, sil
 
 ## Stack
 
-Databricks Free Edition (serverless) · PySpark · Delta Lake · Unity Catalog · Spark MLlib · MLflow · Git folders
+Databricks Free Edition (serverless) · PySpark · Delta Lake · Unity Catalog · Spark MLlib · MLflow · Lakeflow Jobs · Git folders
 
 ## Arquitectura
 
@@ -29,12 +29,31 @@ flowchart LR
 
 | Notebook | Capa | Qué hace |
 |---|---|---|
+| `00_configuracion` | — | Crea el esquema y el volumen, verifica que estén los archivos crudos y registra las versiones del entorno |
 | `01_exploracion` | — | Revisa estructura, nulos y valores extremos de los egresos |
 | `02_bronze` | Bronze | Carga egresos y catálogos como tablas Delta, limpia nombres de columnas y valida la codificación |
 | `03_silver` | Silver | Tipos de datos, códigos de "no especificado" a nulos, unión con catálogos y reglas de calidad |
 | `04_gold` | Gold | Egresos por estado y derechohabiencia, diagnósticos de la población sin seguridad social y tabla de variables para el modelo |
 | `05_enigh_gasto_salud` | Gold | Gasto en salud por decil de ingreso, gasto catastrófico y cruce por estado |
 | `06_modelo` | ML | Random Forest para días de estancia, comparación contra línea base y registro en MLflow |
+| `07_graficas` | — | Genera las gráficas de `docs/` a partir de las tablas gold |
+
+## Orquestación
+
+Un Job de Databricks corre el pipeline completo en unos 6 minutos. Cada tarea es un notebook y empieza cuando terminan las que necesita:
+
+```mermaid
+flowchart LR
+    A[00 configuración] --> B[02 bronze] --> C[03 silver]
+    C --> D[04 gold] --> F[06 modelo]
+    C --> E[05 ENIGH]
+    E --> G[07 gráficas]
+    F --> G
+```
+
+`05` corre en paralelo con `04` y `06` porque solo necesita la capa silver. `01_exploracion` no forma parte del Job: es el análisis exploratorio inicial.
+
+El pipeline es determinista: las semillas están fijas y los ordenamientos con empates se desempatan por nombre, así que dos ejecuciones dan las mismas tablas, el mismo MAE y las mismas gráficas.
 
 ## Datos
 
@@ -135,8 +154,12 @@ Los cuatro archivos deben decir `OK`. Si alguno falla, la fuente publicó otra v
 
 ### 3. Correr el pipeline en Databricks
 
-1. En Databricks, crea el esquema `workspace.salud` y el volumen `raw`, y sube los archivos.
-2. Conecta este repositorio como Git folder y corre los notebooks en orden, de `01` a `07`.
+1. Sube a un volumen `raw` los 6 archivos que usa el pipeline: `egresos_2024/Egresos.txt` (del zip de egresos), `catalogos/CATDEREC.csv`, `catalogos/CATENTIDADRES.csv`, `catalogos/CATCLUES.csv`, `catalogos/CAT_CIE_10_2021.csv` (del zip de catálogos) y `enigh_2024/concentradohogar.csv`.
+2. Conecta este repositorio como Git folder, en la rama `main`.
+3. Corre `00_configuracion`: crea el esquema `workspace.salud` y el volumen si no existen, y se detiene con un mensaje claro si falta algún archivo.
+4. Crea un Job con los notebooks `00`, `02` a `07` y las dependencias del diagrama de [Orquestación](#orquestación), y córrelo.
+
+Probado con Spark 4.2.0 y Python 3.12.3 en el modo serverless de Databricks Free Edition.
 
 ## Autor
 
