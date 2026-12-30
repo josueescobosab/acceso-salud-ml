@@ -111,9 +111,32 @@ Random Forest de Spark MLlib entrenado con 2,194,284 hospitalizaciones (80% entr
 
 ## Cómo reproducirlo
 
-1. Descarga los egresos 2024, catálogos y descriptores de [datos abiertos de la DGIS](http://www.dgis.salud.gob.mx/contenidos/basesdedatos/da_egresos_hosp_gobmx.html) y `concentradohogar.csv` de la [ENIGH 2024](https://www.inegi.org.mx/programas/enigh/nc/2024/).
-2. En Databricks, crea el esquema `workspace.salud` y el volumen `raw`, y sube los archivos.
-3. Conecta este repositorio como Git folder y corre los notebooks en orden, de `01` a `06`.
+### 1. Descargar los datos
+
+Guarda cada archivo en `data/raw/` con el nombre de la segunda columna:
+
+| Archivo original | Guardar como |
+|---|---|
+| [ssa_egresos_2024.zip](http://www.dgis.salud.gob.mx/descargas/datosabiertos/egresos/ssa_egresos_2024.zip?v=2025.05.22) (versión 2025.05.22) | `ssa_egresos_2024.zip` |
+| [ssa_Catalogos_Egresos_2023_2025.zip](http://www.dgis.salud.gob.mx/descargas/datosabiertos/egresos/ssa_Catalogos_Egresos_2023_2025.zip?v=2026.06.05) (versión 2026.06.05) | `ssa_catalogos_egresos_2023_2025.zip` |
+| [ssa_Descriptores_Bases_de_Datos_EGRESOS_2023_2025.xlsx](http://www.dgis.salud.gob.mx/descargas/datosabiertos/egresos/ssa_Descriptores_Bases_de_Datos_EGRESOS_2023_2025.xlsx?v=2026.06.05) (versión 2026.06.05) | `ssa_descriptores_egresos_2023_2025.xlsx` |
+| Tabla `concentradohogar` de la [ENIGH 2024](https://www.inegi.org.mx/programas/enigh/nc/2024/) (datos abiertos, CSV) | `enigh_2024/concentradohogar.csv` |
+
+### 2. Verificar que son los mismos archivos
+
+El archivo [`datos.sha256`](datos.sha256) guarda la huella SHA-256 de cada archivo. Si cambia un solo byte, la huella no coincide:
+
+```bash
+cd data/raw
+sha256sum -c ../../datos.sha256
+```
+
+Los cuatro archivos deben decir `OK`. Si alguno falla, la fuente publicó otra versión y los resultados pueden ser distintos.
+
+### 3. Correr el pipeline en Databricks
+
+1. En Databricks, crea el esquema `workspace.salud` y el volumen `raw`, y sube los archivos.
+2. Conecta este repositorio como Git folder y corre los notebooks en orden, de `01` a `07`.
 
 ## Autor
 
