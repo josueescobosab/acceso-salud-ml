@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acceso a la salud en México · Josué Escobosa</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+  <meta name="description" content="Egresos hospitalarios y gasto de bolsillo en salud en México: PySpark, Delta Lake, Spark MLlib y MLflow en Databricks.">
+  <meta property="og:title" content="Acceso a la salud en México">
+  <meta property="og:description" content="Quién se atiende en los hospitales públicos, cuánto gastan los hogares en salud según su ingreso y qué tanto se puede predecir una hospitalización.">
+  <meta property="og:image" content="https://josueescobosab.github.io/acceso-salud-ml/gasto_catastrofico_por_decil.png">
+  <meta property="og:url" content="https://josueescobosab.github.io/acceso-salud-ml/">
+  <style>
+    :root { --azul: #1F5A85; --texto: #333; --suave: #6B6B6B; --borde: #E3E8EC; --fondo: #F7F9FA; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); line-height: 1.6; background: #fff; }
+    header { background: var(--azul); color: #fff; padding: 56px 0 48px; }
+    .contenedor { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+    h1 { font-size: 2.2rem; margin: 0 0 12px; line-height: 1.2; }
+    header p { font-size: 1.1rem; margin: 0 0 20px; opacity: 0.92; max-width: 720px; }
+    .etiquetas span { display: inline-block; border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; padding: 2px 12px; margin: 0 6px 6px 0; font-size: 0.85rem; }
+    .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin: -28px auto 8px; max-width: 920px; padding: 0 24px; }
+    .cifra { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 16px 18px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+    .cifra strong { display: block; font-size: 1.6rem; color: var(--azul); }
+    .cifra span { font-size: 0.9rem; color: var(--suave); }
+    section { padding: 36px 0 8px; }
+    h2 { font-size: 1.5rem; margin: 0 0 8px; }
+    h3 { font-size: 1.15rem; margin: 28px 0 6px; }
+    figure { margin: 18px 0; }
+    figure img { width: 100%; height: auto; border: 1px solid var(--borde); border-radius: 8px; }
+    .nota { background: var(--fondo); border-left: 4px solid var(--azul); padding: 12px 16px; border-radius: 4px; font-size: 0.95rem; }
+    .pasos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+    .paso { background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 6px 12px; font-size: 0.9rem; }
+    .flecha { color: var(--suave); }
+    a { color: var(--azul); }
+    footer { border-top: 1px solid var(--borde); margin-top: 48px; padding: 24px 0 40px; color: var(--suave); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="contenedor">
+      <h1>Acceso a la salud en México</h1>
+      <p>Quién se atiende en los hospitales de la Secretaría de Salud, cuánto gastan los hogares en salud según su ingreso y qué tanto se puede predecir la duración de una hospitalización.</p>
+      <div class="etiquetas">
+        <span>PySpark</span><span>Databricks</span><span>Delta Lake</span><span>Spark MLlib</span><span>MLflow</span><span>Lakeflow Jobs</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="cifras">
+    <div class="cifra"><strong>2.65 millones</strong><span>hospitalizaciones de 2024 (DGIS)</span></div>
+    <div class="cifra"><strong>38.8 millones</strong><span>hogares representados (ENIGH 2024)</span></div>
+    <div class="cifra"><strong>2.57 días</strong><span>error del modelo, 9.8% menor que la línea base</span></div>
+    <div class="cifra"><strong>6 minutos</strong><span>para correr el pipeline completo</span></div>
+  </div>
+
+  <main class="contenedor">
+    <section>
+      <h2>Hallazgos</h2>
+
+      <h3>1. Casi todos los pacientes no tienen seguridad social</h3>
+      <p>Al sumar "Ninguna" e "IMSS Bienestar", entre 93% y 99% de los pacientes de casi todos los estados no tienen seguridad social contributiva. Los estados adheridos a IMSS Bienestar registran a esta población con otra etiqueta: si se usa solo "Ninguna", Tabasco parece tener 10.9% y Guanajuato 94.6%.</p>
+
+      <h3>2. Partos y enfermedad renal dominan las hospitalizaciones</h3>
+      <p>Entre los pacientes sin seguridad social, las causas más frecuentes son partos y cesáreas. La enfermedad renal crónica y la diálisis aparecen cuatro veces entre los 12 diagnósticos más frecuentes.</p>
+
+      <h3>3. El gasto en salud pesa más en los hogares más pobres</h3>
+      <p>Los hogares más ricos gastan 7.5 veces más en salud, pero como proporción de su ingreso, los más pobres gastan casi el doble.</p>
+      <figure><img src="gasto_salud_por_decil.png" alt="Gasto en salud como porcentaje del ingreso por decil"></figure>
+      <p>El gasto catastrófico cambia según cómo se mida. La definición de la Secretaría de Salud (30% o más de la capacidad de pago) baja con el ingreso. La de los ODS (más de 10% del gasto total) tiene forma de U, porque no descuenta lo que se gasta en comida.</p>
+      <figure><img src="gasto_catastrofico_por_decil.png" alt="Gasto catastrófico por decil con las dos definiciones"></figure>
+
+      <h3>4. Oaxaca y Guerrero concentran el gasto catastrófico</h3>
+      <figure><img src="gasto_catastrofico_por_estado.png" alt="Gasto catastrófico por estado"></figure>
+
+      <h3>5. Predecir los días de estancia</h3>
+      <p>Un Random Forest de Spark MLlib, entrenado con 2.2 millones de hospitalizaciones, reduce el error 9.8% frente a predecir siempre la mediana. El primer modelo perdió contra la línea base: optimiza el error al cuadrado y la distribución de días está muy sesgada. Entrenar con el logaritmo de los días lo corrige.</p>
+      <figure><img src="comparacion_modelos.png" alt="Comparación del error de los tres modelos"></figure>
+      <p>El diagnóstico y el servicio de ingreso explican la mayor parte del modelo. La mejora es moderada porque la duración depende de complicaciones y gravedad, que no están en los datos.</p>
+      <figure><img src="importancia_variables.png" alt="Importancia de variables del modelo"></figure>
+    </section>
+
+    <section>
+      <h2>Cómo está construido</h2>
+      <p>Pipeline en PySpark sobre Databricks con arquitectura medallion. Un Job corre los notebooks en orden según sus dependencias:</p>
+      <div class="pasos">
+        <span class="paso">Configuración</span><span class="flecha">→</span>
+        <span class="paso">Bronze</span><span class="flecha">→</span>
+        <span class="paso">Silver</span><span class="flecha">→</span>
+        <span class="paso">Gold + ENIGH</span><span class="flecha">→</span>
+        <span class="paso">Modelo</span><span class="flecha">→</span>
+        <span class="paso">Gráficas</span>
+      </div>
+      <p class="nota">El pipeline es reproducible y determinista: huellas SHA-256 de los datos, configuración en código, semillas fijas y desempates en los ordenamientos. Dos ejecuciones dan el mismo error hasta el último decimal.</p>
+    </section>
+
+    <section>
+      <h2>Limitaciones</h2>
+      <ul>
+        <li>Solo incluye hospitales de la Secretaría de Salud, no del IMSS, ISSSTE ni privados.</li>
+        <li>El diagnóstico principal se registra al egreso, no al ingreso.</li>
+        <li>El gasto de la ENIGH es gasto monetario; no incluye lo que cubren seguros o programas.</li>
+        <li>El cruce por estado describe patrones, no causalidad.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="contenedor">
+      <p>Código, datos y pasos para reproducirlo: <a href="https://github.com/josueescobosab/acceso-salud-ml">github.com/josueescobosab/acceso-salud-ml</a></p>
+      <p>Josué Escobosa Burgara · <a href="https://www.linkedin.com/in/josue-escobosa-50967a283">LinkedIn</a> · <a href="https://github.com/josueescobosab">GitHub</a></p>
+      <p>Fuentes: Secretaría de Salud (DGIS), egresos hospitalarios 2024; INEGI, ENIGH 2024.</p>
+    </div>
+  </footer>
+</body>
+</html>
