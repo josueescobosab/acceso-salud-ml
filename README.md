@@ -62,14 +62,20 @@ Entre los 1,053,573 egresos de pacientes sin seguridad social, las causas más f
 | 1 (más pobre) | $650 | 3.9% | 6.4% |
 | 10 (más rico) | $4,888 | 2.1% | 3.3% |
 
+![Gasto en salud como porcentaje del ingreso por decil](docs/gasto_salud_por_decil.png)
+
 - Los hogares más ricos gastan 7.5 veces más en salud, pero como proporción de su ingreso, los más pobres gastan casi el doble.
 - **Gasto catastrófico** con dos definiciones:
   - **Secretaría de Salud:** gasto en salud ≥ 30% de la capacidad de pago (gasto total menos alimentos). Afecta a 6.4% de los hogares del decil 1 y a 3.3% del decil 10.
   - **ODS 3.8.2:** gasto en salud > 10% del gasto total. Tiene forma de U: 9.7% en el decil 1, alrededor de 6–7% en los deciles medios y 10.2% en el decil 10. Esta definición no descuenta lo que se gasta en comida, por eso capta a hogares ricos que gastan mucho en salud por decisión propia.
 
+![Gasto catastrófico por decil con las dos definiciones](docs/gasto_catastrofico_por_decil.png)
+
 ### 4. Oaxaca y Guerrero concentran el gasto catastrófico
 
 Con la definición de la Secretaría de Salud, los estados con más hogares en gasto catastrófico son Oaxaca (8.5%), Guerrero (5.8%), Hidalgo (5.5%), Zacatecas y Michoacán (5.4%).
+
+![Gasto catastrófico por estado](docs/gasto_catastrofico_por_estado.png)
 
 ### 5. Modelo de días de estancia
 
@@ -81,9 +87,13 @@ Random Forest de Spark MLlib entrenado con 2,194,284 hospitalizaciones (80% entr
 | Random Forest con días | 2.89 días |
 | **Random Forest con log(1 + días)** | **2.57 días (9.8% mejor)** |
 
+![Comparación del MAE de los tres modelos](docs/comparacion_modelos.png)
+
 - El primer modelo perdió contra la línea base: minimiza el error al cuadrado, así que predice cerca del promedio, y la distribución de días está muy sesgada (mediana 2, máximo 1,711). Entrenar con el logaritmo lo corrige.
 - Las variables clínicas explican 83% del modelo: diagnóstico (45%), servicio de ingreso (25%) y capítulo CIE-10 (13%). La derechohabiencia casi no aporta (0.2%) porque varía muy poco en esta población.
 - La mejora es moderada: la duración depende de complicaciones y gravedad, que no están en los datos.
+
+![Importancia de variables del Random Forest](docs/importancia_variables.png)
 
 ## Decisiones de calidad de datos
 
