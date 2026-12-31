@@ -4,6 +4,8 @@ Acceso a la salud en México: quién se atiende en los hospitales de la Secretar
 
 Pipeline en **PySpark sobre Databricks** con arquitectura medallion (bronze, silver, gold), tablas Delta y un modelo de **Spark MLlib** registrado en **MLflow**.
 
+**Sitio del proyecto:** [josueescobosab.github.io/acceso-salud-ml](https://josueescobosab.github.io/acceso-salud-ml/)
+
 ## Preguntas
 
 1. ¿Qué proporción de los pacientes hospitalizados no tiene seguridad social y por qué se hospitalizan?
